@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>双方向リアルタイム翻訳 | 日本語 ↔ Tiếng Việt</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+
+        .header {
+            background: linear-gradient(90deg, rgba(168,85,247,0.15) 0%, rgba(59,130,246,0.15) 100%);
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            padding: 16px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-inner {
+            max-width: 900px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo {
+            width: 40px; height: 40px; border-radius: 10px;
+            background: linear-gradient(135deg, #a855f7, #3b82f6);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 20px;
+        }
+
+        .header h1 {
+            font-size: 18px; font-weight: 700;
+            background: linear-gradient(90deg, #a855f7, #3b82f6);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+
+        .header p { font-size: 11px; color: #94a3b8; letter-spacing: 1px; }
+
+        /* マイクセクション */
+        .mic-section {
+            max-width: 900px;
+            margin: 24px auto;
+            padding: 0 16px;
+            text-align: center;
+        }
+
+        .mic-btn {
+            width: 90px; height: 90px; border-radius: 50%;
+            border: 3px solid rgba(168,85,247,0.4);
+            background: rgba(168,85,247,0.1);
+            color: #a855f7;
+            font-size: 36px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .mic-btn:hover {
+            background: rgba(168,85,247,0.2);
+            border-color: #a855f7;
+        }
+
+        .mic-btn.active {
+            background: rgba(239,68,68,0.15);
+            border-color: #ef4444;
+            color: #ef4444;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.3); }
+            50% { box-shadow: 0 0 0 15px rgba(239,68,68,0); }
+        }
+
+        .mic-status {
+            margin-top: 12px;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+
+        .mic-status.active { color: #ef4444; font-weight: 600; }
+
+        /* 録音インジケーター */
+        .recording-bar {
+            max-width: 900px;
+            margin: 0 auto 16px;
+            padding: 0 16px;
+        }
+
+        .recording-indicator {
+            background: rgba(168,85,247,0.08);
+            border: 1px solid rgba(168,85,247,0.2);
+            border-radius: 12px;
+            padding: 10px 16px;
+            font-size: 13px;
+            color: #c4b5fd;
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .recording-indicator .dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: #a855f7;
+            animation: blink 1s infinite;
+        }
+
+        .recording-indicator.processing { border-color: rgba(245,158,11,0.3); }
+        .recording-indicator.processing .dot { background: #f59e0b; animation: none; }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* 翻訳結果リスト */
+        .results {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 0 16px 100px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .result-card {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 14px;
+            overflow: hidden;
+            animation: slideIn 0.3s ease;
+        }
+
+        .result-card.ja-to-vi { border-left: 3px solid #f87171; }
+        .result-card.vi-to-ja { border-left: 3px solid #34d399; }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .result-source {
+            padding: 14px 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .result-target {
+            padding: 14px 16px;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .lang-badge {
+            flex-shrink: 0;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 6px;
+            letter-spacing: 0.5px;
+        }
+
+        .lang-badge.jp { background: rgba(239,68,68,0.15); color: #f87171; }
+        .lang-badge.vn { background: rgba(16,185,129,0.15); color: #34d399; }
+
+        .result-text { font-size: 15px; line-height: 1.7; flex: 1; }
+
+        .result-target .result-text { font-weight: 600; }
+        .result-card.ja-to-vi .result-target .result-text { color: #34d399; }
+        .result-card.vi-to-ja .result-target .result-text { color: #f87171; }
+
+        .result-time {
+            font-size: 10px;
+            color: #475569;
+            flex-shrink: 0;
+        }
+
+        .direction-arrow {
+            text-align: center;
+            font-size: 11px;
+            color: #64748b;
+            padding: 2px 0;
+            background: rgba(255,255,255,0.02);
+        }
+
+        /* 空の状態 */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #475569;
+        }
+
+        .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+        .empty-state p { font-size: 14px; line-height: 1.8; }
+
+        /* エラー */
+        .error-toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(239,68,68,0.9);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 13px;
+            z-index: 200;
+            display: none;
+        }
+
+        .error-toast.show {
+            display: block;
+            animation: fadeInUp 0.3s ease;
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translate(-50%, 10px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        .not-supported {
+            max-width: 600px;
+            margin: 60px auto;
+            padding: 30px;
+            text-align: center;
+            background: rgba(239,68,68,0.08);
+            border: 1px solid rgba(239,68,68,0.3);
+            border-radius: 16px;
+            color: #f87171;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-inner">
+            <div class="header-left">
+                <div class="logo">🌏</div>
+                <div>
+                    <h1>双方向リアルタイム翻訳</h1>
+                    <p>日本語 ↔ Tiếng Việt ・ Whisper + Claude</p>
+                </div>
+            </div>
+            <div style="font-size: 11px; color: #64748b;" id="counter">0件の翻訳</div>
+        </div>
+    </div>
+
+    <div id="app">
+        <div class="mic-section">
+            <button class="mic-btn" id="micBtn" onclick="toggleMic()">🎙️</button>
+            <div class="mic-status" id="micStatus">マイクをタップして開始 / Nhấn để bắt đầu</div>
+        </div>
+
+        <div class="recording-bar">
+            <div class="recording-indicator" id="indicator" style="display:none;">
+                <div class="dot"></div>
+                <span id="indicatorText">聞き取り中...</span>
+            </div>
+            <!-- 音量メーター（デバッグ用） -->
+            <div id="volumeDebug" style="display:none; margin-top:8px; text-align:center;">
+                <div style="background:rgba(255,255,255,0.06); border-radius:8px; height:20px; max-width:400px; margin:0 auto; overflow:hidden;">
+                    <div id="volumeBar" style="height:100%; background:linear-gradient(90deg,#10b981,#f59e0b,#ef4444); width:0%; transition:width 0.1s;"></div>
+                </div>
+                <div style="font-size:11px; color:#64748b; margin-top:4px;">
+                    音量: <span id="volumeValue">0</span> / 閾値: <span id="thresholdValue">8</span>
+                    / 状態: <span id="vadState">待機</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="results" id="results">
+            <div class="empty-state" id="emptyState">
+                <div class="icon">🎤</div>
+                <p>マイクをONにすると自動で言語を検出します<br>
+                日本語 → ベトナム語 / Tiếng Việt → Tiếng Nhật<br>
+                <span style="font-size:12px; color:#64748b; margin-top:8px; display:block;">
+                    数秒ごとに区切って翻訳します（5〜10秒遅延）
+                </span></p>
+            </div>
+        </div>
+    </div>
+
+    <div class="error-toast" id="errorToast"></div>
+
+    <script>
+        let isListening = false;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let translationCount = 0;
+        let audioContext = null;
+        let analyser = null;
+        let micStream = null;
+
+        // === 音量検出の設定 ===
+        const SILENCE_THRESHOLD = 10;    // この音量以下は無音とみなす（0〜255）
+        const SPEECH_THRESHOLD = 20;     // この音量以上で発話開始とみなす
+        const SILENCE_TIMEOUT = 1500;    // 無音がこの時間(ms)続いたら区切る
+        const MAX_CHUNK_DURATION = 15000; // 最大録音時間(ms)。長い発話でも15秒で区切る
+        const MIN_CHUNK_DURATION = 800;  // 最短録音時間(ms)。短すぎるのは無視
+
+        let isSpeaking = false;
+        let silenceStart = null;
+        let recordingStart = null;
+        let volumeCheckInterval = null;
+
+        async function toggleMic() {
+            if (isListening) {
+                stopListening();
+            } else {
+                await startListening();
+            }
+        }
+
+        async function startListening() {
+            try {
+                micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+                // 音量解析用のAudioContext
+                audioContext = new AudioContext();
+                const source = audioContext.createMediaStreamSource(micStream);
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 512;
+                source.connect(analyser);
+
+                isListening = true;
+                updateUI(true);
+
+                const empty = document.getElementById('emptyState');
+                if (empty) empty.style.display = 'none';
+
+                // 音量メーター表示
+                document.getElementById('volumeDebug').style.display = 'block';
+                document.getElementById('thresholdValue').textContent = SPEECH_THRESHOLD;
+
+                // 音量監視を開始
+                startVolumeMonitoring();
+
+            } catch (e) {
+                showError('マイクの使用が許可されていません。ブラウザの設定を確認してください。');
+            }
+        }
+
+        function getVolume() {
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            analyser.getByteFrequencyData(dataArray);
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+                sum += dataArray[i];
+            }
+            return sum / dataArray.length;
+        }
+
+        function startVolumeMonitoring() {
+            volumeCheckInterval = setInterval(() => {
+                if (!isListening) return;
+
+                const volume = getVolume();
+
+                // 音量メーター更新
+                const volBar = document.getElementById('volumeBar');
+                const volVal = document.getElementById('volumeValue');
+                const vadState = document.getElementById('vadState');
+                if (volBar) volBar.style.width = Math.min(volume / 50 * 100, 100) + '%';
+                if (volVal) volVal.textContent = volume.toFixed(1);
+                if (vadState) vadState.textContent = isSpeaking ? '🔴 録音中' : '待機';
+
+                if (!isSpeaking) {
+                    // 無音状態 → 発話開始を検出
+                    if (volume >= SPEECH_THRESHOLD) {
+                        isSpeaking = true;
+                        silenceStart = null;
+                        recordingStart = Date.now();
+                        startRecording();
+                        showIndicator('recording', '🔊 発話検出... / Phát hiện giọng nói...');
+                    }
+                } else {
+                    // 発話中
+                    const elapsed = Date.now() - recordingStart;
+
+                    if (volume < SILENCE_THRESHOLD) {
+                        // 無音になった
+                        if (!silenceStart) {
+                            silenceStart = Date.now();
+                        } else if (Date.now() - silenceStart > SILENCE_TIMEOUT && elapsed > MIN_CHUNK_DURATION) {
+                            // 無音が続いた → 区切って送信
+                            stopRecordingAndSend();
+                        }
+                    } else {
+                        // まだ喋ってる
+                        silenceStart = null;
+                    }
+
+                    // 最大時間を超えたら強制区切り
+                    if (elapsed > MAX_CHUNK_DURATION) {
+                        stopRecordingAndSend();
+                    }
+                }
+            }, 100); // 100msごとにチェック
+        }
+
+        function startRecording() {
+            audioChunks = [];
+            try {
+                mediaRecorder = new MediaRecorder(micStream, { mimeType: 'audio/webm' });
+            } catch (e) {
+                console.error('MediaRecorder作成エラー:', e);
+                // フォールバック：mimeType指定なし
+                mediaRecorder = new MediaRecorder(micStream);
+            }
+
+            mediaRecorder.ondataavailable = (event) => {
+                console.log('音声データ受信:', event.data.size, 'bytes');
+                if (event.data.size > 0) {
+                    audioChunks.push(event.data);
+                }
+            };
+
+            mediaRecorder.onstop = () => {
+                const elapsed = recordingStart ? Date.now() - recordingStart : 0;
+                console.log('録音停止. chunks:', audioChunks.length, 'elapsed:', elapsed, 'ms');
+                // onstop後にリセット
+                recordingStart = null;
+                if (audioChunks.length > 0 && isListening) {
+                    const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
+                    console.log('送信:', audioBlob.size, 'bytes, type:', mediaRecorder.mimeType);
+                    sendAudioToServer(audioBlob);
+                }
+            };
+
+            mediaRecorder.onerror = (e) => {
+                console.error('MediaRecorderエラー:', e);
+            };
+
+            mediaRecorder.start(1000); // 1秒ごとにデータを出力
+            console.log('録音開始. mimeType:', mediaRecorder.mimeType);
+        }
+
+        function stopRecordingAndSend() {
+            isSpeaking = false;
+            silenceStart = null;
+            // recordingStartはonstopで使うのでここではリセットしない
+
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+            }
+
+            showIndicator('recording', '🎙️ 聞き取り中... / Đang nghe...');
+        }
+
+        function stopListening() {
+            isListening = false;
+            isSpeaking = false;
+
+            // 音量監視を停止
+            if (volumeCheckInterval) {
+                clearInterval(volumeCheckInterval);
+                volumeCheckInterval = null;
+            }
+
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+            }
+
+            // マイクのストリームを止める
+            if (micStream) {
+                micStream.getTracks().forEach(track => track.stop());
+            }
+
+            // AudioContextを閉じる
+            if (audioContext) {
+                audioContext.close();
+                audioContext = null;
+            }
+
+            document.getElementById('volumeDebug').style.display = 'none';
+            updateUI(false);
+        }
+
+        async function sendAudioToServer(audioBlob) {
+            // 無音チェック（小さすぎるファイルはスキップ）
+            if (audioBlob.size < 1000) return;
+
+            showIndicator('processing', '⏳ 翻訳中... / Đang dịch...');
+
+            const formData = new FormData();
+            formData.append('audio', audioBlob, 'audio.webm');
+
+            try {
+                const response = await fetch('/transcribe', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    // 認識できなかった場合は静かにスキップ
+                    if (data.error.includes('認識できません')) {
+                        showIndicator('recording', '🎙️ 聞き取り中... / Đang nghe...');
+                        return;
+                    }
+                    showError(data.error);
+                    return;
+                }
+
+                addResult(data);
+                showIndicator('recording', '🎙️ 聞き取り中... / Đang nghe...');
+
+            } catch (err) {
+                console.error('送信エラー:', err);
+                showIndicator('recording', '🎙️ 聞き取り中... / Đang nghe...');
+            }
+        }
+
+        function addResult(data) {
+            const results = document.getElementById('results');
+            const now = new Date().toLocaleTimeString('ja-JP', {
+                hour: '2-digit', minute: '2-digit', second: '2-digit'
+            });
+
+            const isJaToVi = data.direction === 'ja_to_vi';
+            const cardClass = isJaToVi ? 'ja-to-vi' : 'vi-to-ja';
+
+            const sourceBadgeClass = isJaToVi ? 'jp' : 'vn';
+            const targetBadgeClass = isJaToVi ? 'vn' : 'jp';
+            const sourceLang = isJaToVi ? '🇯🇵 日本語' : '🇻🇳 Tiếng Việt';
+            const targetLang = isJaToVi ? '🇻🇳 Tiếng Việt' : '🇯🇵 日本語';
+            const arrow = isJaToVi ? '🇯🇵 → 🇻🇳' : '🇻🇳 → 🇯🇵';
+
+            const card = document.createElement('div');
+            card.className = `result-card ${cardClass}`;
+            card.innerHTML = `
+                <div class="result-source">
+                    <span class="lang-badge ${sourceBadgeClass}">${sourceLang}</span>
+                    <span class="result-text">${escapeHtml(data.cleaned)}</span>
+                    <span class="result-time">${now}</span>
+                </div>
+                <div class="direction-arrow">${arrow}</div>
+                <div class="result-target">
+                    <span class="lang-badge ${targetBadgeClass}">${targetLang}</span>
+                    <span class="result-text">${escapeHtml(data.translated)}</span>
+                </div>
+            `;
+
+            results.insertBefore(card, results.firstChild);
+
+            translationCount++;
+            document.getElementById('counter').textContent = `${translationCount}件の翻訳`;
+        }
+
+        function updateUI(active) {
+            const btn = document.getElementById('micBtn');
+            const status = document.getElementById('micStatus');
+
+            if (active) {
+                btn.classList.add('active');
+                btn.textContent = '⏹️';
+                status.textContent = '🔴 聞き取り中 / Đang nghe';
+                status.classList.add('active');
+                showIndicator('recording', '🎙️ 聞き取り中... / Đang nghe...');
+            } else {
+                btn.classList.remove('active');
+                btn.textContent = '🎙️';
+                status.textContent = 'マイクをタップして開始 / Nhấn để bắt đầu';
+                status.classList.remove('active');
+                document.getElementById('indicator').style.display = 'none';
+            }
+        }
+
+        function showIndicator(type, text) {
+            const indicator = document.getElementById('indicator');
+            indicator.style.display = 'flex';
+            indicator.className = `recording-indicator ${type}`;
+            document.getElementById('indicatorText').textContent = text;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showError(msg) {
+            const toast = document.getElementById('errorToast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 4000);
+        }
+    </script>
+</body>
+</html>
